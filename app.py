@@ -813,65 +813,51 @@ if user_question:
     Keep answers around 100-150 words.
     Use simple language and bullet points where useful.
     """
-
+    
     try:
         from google import genai
         from google.genai import types
 
         client = genai.Client(
             api_key=st.secrets["GEMINI_API_KEY"],
-            http_options=types.HttpOptions(timeout=45000)
+            http_options=types.HttpOptions(
+                timeout=90000,
+                retry_options=types.HttpRetryOptions(
+                    attempts=3,
+                    initial_delay=2,
+                    max_delay=10,
+                    http_status_codes=[
+                        408, 429, 500, 502, 503, 504, 529
+                    ]
+                )
+            )
         )
 
         with st.chat_message("assistant"):
-
             with st.spinner("Thinking..."):
 
                 start_time = time.time()
-                answer = None
 
-                for attempt in range(3):
+                response = client.models.generate_content(
+                    model="gemini-3.8-flash",
+                    contents=user_question,
+                    config=types.GenerateContentConfig(
+                        system_instruction=ASD_SYSTEM_PROMPT,
+                        temperature=0.3,
+                        max_output_tokens=512
+                    )
+                )
 
-                    try:
-                        response = client.models.generate_content(
-                            model="gemini-3.8-flash",
-                            config={
-                                "system_instruction": ASD_SYSTEM_PROMPT,
-                                "temperature": 0.3,
-                                "max_output_tokens": 1024,
-                                "thinking_config": {
-                                    "thinking_level": "low"
-                                }
-                            },
-                            contents=user_question
-                        )
+                answer = response.text
 
-                        answer = response.text
-
-                        if not answer:
-                            answer = "Sorry, I couldn't generate a response. Please try again."
-
-                        break
-
-                    except Exception as e:
-
-                        error_message = str(e)
-
-                        if "503" in error_message or "UNAVAILABLE" in error_message:
-
-                            if attempt < 2:
-                                time.sleep(2 ** (attempt + 1))
-                            else:
-                                answer = (
-                                    "Gemini is temporarily experiencing "
-                                    "high demand. Please try again shortly."
-                                )
-                        else:
-                            raise
+                if not answer:
+                    answer = (
+                        "Sorry, I couldn't generate a response. "
+                        "Please try asking in a different way."
+                    )
 
                 st.caption(
-                    f"Gemini response time: "
-                    f"{time.time() - start_time:.2f} seconds"
+                    f"Response time: {time.time() - start_time:.2f} seconds"
                 )
 
                 st.markdown(answer)
@@ -882,8 +868,10 @@ if user_question:
         })
 
     except Exception as e:
-
         st.error(
-            f"Gemini error: {type(e).__name__}: {e}"
+            "The ASD assistant is temporarily unavailable. "
+            "Please try again in a little while."
         )
+        st.caption(f"Technical details: {type(e).__name__}: {e}")
 
+   
