@@ -833,36 +833,38 @@ if user_question:
             with st.spinner("Thinking..."):
                 start_time = time.time()
 
-                response = client.models.generate_content(
-                    model="gemini-3.8-flash",
-                    config={
-                        "system_instruction": ASD_SYSTEM_PROMPT,
-                        "temperature": 0.3,
-                        "max_output_tokens": 1024,
-                        "thinking_config": {
-                            "thinking_level": "low"
-                        }
-                    },
-                    contents=user_question
-                )
+                
+import time
 
-                answer = response.text or (
-                    "Sorry, I couldn't generate a response. Please try again."
-                )
+response = None
 
-                st.caption(
-                    f"Gemini response time: "
-                    f"{time.time() - start_time:.2f} seconds"
-                )
-
-                st.markdown(answer)
-
-        st.session_state.chat_messages.append({
-            "role": "assistant",
-            "content": answer
-        })
+for attempt in range(3):
+    try:
+        response = client.models.generate_content(
+            model="gemini-3.8-flash",
+            config={
+                "system_instruction": ASD_SYSTEM_PROMPT,
+                "temperature": 0.3,
+                "max_output_tokens": 1024,
+                "thinking_config": {
+                    "thinking_level": "low"
+                }
+            },
+            contents=user_question
+        )
+        break
 
     except Exception as e:
-        st.error(
-            f"Gemini error: {type(e).__name__}: {e}"
-        )
+        error_message = str(e)
+
+        if "503" in error_message or "UNAVAILABLE" in error_message:
+            if attempt < 2:
+                time.sleep(2 ** (attempt + 1))
+            else:
+                st.warning(
+                    "Gemini is temporarily experiencing high demand. "
+                    "Please try again in a minute."
+                )
+                st.stop()
+        else:
+            raise
