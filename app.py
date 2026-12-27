@@ -714,6 +714,10 @@ if st.button(
 # Gemini AI Assistant
 # -----------------------------
 
+# -----------------------------
+# Gemini AI Assistant
+# -----------------------------
+
 st.divider()
 
 st.markdown("""
@@ -733,11 +737,13 @@ st.markdown("""
 if "chat_messages" not in st.session_state:
     st.session_state.chat_messages = []
 
+if "pending_question" not in st.session_state:
+    st.session_state.pending_question = None
+
 # Display previous messages
 for message in st.session_state.chat_messages:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
-
 
 # Suggested questions
 st.markdown("**💡 Suggested questions**")
@@ -748,9 +754,6 @@ suggested_questions = [
     "What happens after a screening?",
     "How is ASD professionally diagnosed?"
 ]
-
-if "pending_question" not in st.session_state:
-    st.session_state.pending_question = None
 
 col1, col2 = st.columns(2)
 
@@ -777,8 +780,8 @@ if st.session_state.pending_question:
     st.session_state.pending_question = None
 
 
-
 if user_question:
+
     st.session_state.chat_messages.append({
         "role": "user",
         "content": user_question
@@ -787,7 +790,34 @@ if user_question:
     with st.chat_message("user"):
         st.markdown(user_question)
 
-    
+    ASD_SYSTEM_PROMPT = """
+    You are an ASD Information Assistant.
+
+    Provide reliable educational information about Autism Spectrum
+    Disorder in simple, understandable language.
+
+    Topics include:
+    - ASD characteristics and symptoms
+    - Communication and social interaction
+    - Sensory sensitivities
+    - Screening and professional assessment
+    - Available support and therapies
+    - Autism awareness and misconceptions
+
+    Important rules:
+    - Never diagnose autism.
+    - Never interpret an SVM prediction as a diagnosis.
+    - Never claim that a screening result confirms or rules out ASD.
+    - Use respectful, non-judgmental language.
+    - Do not invent medical facts or statistics.
+    - Recommend qualified healthcare professionals for individual
+      medical concerns.
+    - If unsure, clearly say so.
+
+    Keep answers around 100-150 words.
+    Use simple language and bullet points where useful.
+    """
+
     try:
         from google import genai
 
@@ -795,76 +825,67 @@ if user_question:
             api_key=st.secrets["GEMINI_API_KEY"]
         )
 
-        ASD_SYSTEM_PROMPT = """
-        You are an ASD Information Assistant designed to provide
-        reliable educational information about Autism Spectrum Disorder.
-
-        Your responsibilities:
-        1. Explain ASD in simple, understandable language.
-        2. Explain common characteristics, communication differences,
-           sensory sensitivities and repetitive behaviours.
-        3. Provide general information about screening and professional
-           assessment.
-        4. Explain available support options and therapies.
-        5. Address common myths and misconceptions about autism.
-        6. Provide supportive and respectful guidance to individuals,
-           parents and caregivers.
-
-        Important rules:
-        - Never diagnose or claim that someone has autism.
-        - Never interpret an SVM prediction as a medical diagnosis.
-        - Never claim that a person does not have autism based on
-          a screening result.
-        - Avoid stereotypes and judgmental language.
-        - Recognise that autistic individuals have different experiences.
-        - Do not invent medical facts or statistics.
-        - Recommend consulting a qualified healthcare professional
-          for individual concerns.
-        - If unsure about something, clearly say so.
-
-        Response style:
-        - Use simple, friendly and clear language.
-        - Keep answers around 100-150 words.
-        - Use bullet points when useful.
-        - Be empathetic and non-judgmental.
-        """
-
         with st.chat_message("assistant"):
+
             with st.spinner("Thinking..."):
+
                 start_time = time.time()
+                answer = None
 
-                
-import time
+                for attempt in range(3):
 
-response = None
+                    try:
+                        response = client.models.generate_content(
+                            model="gemini-3.8-flash",
+                            config={
+                                "system_instruction": ASD_SYSTEM_PROMPT,
+                                "temperature": 0.3,
+                                "max_output_tokens": 1024,
+                                "thinking_config": {
+                                    "thinking_level": "low"
+                                }
+                            },
+                            contents=user_question
+                        )
 
-for attempt in range(3):
-    try:
-        response = client.models.generate_content(
-            model="gemini-3.8-flash",
-            config={
-                "system_instruction": ASD_SYSTEM_PROMPT,
-                "temperature": 0.3,
-                "max_output_tokens": 1024,
-                "thinking_config": {
-                    "thinking_level": "low"
-                }
-            },
-            contents=user_question
-        )
-        break
+                        answer = response.text
+
+                        if not answer:
+                            answer = "Sorry, I couldn't generate a response. Please try again."
+
+                        break
+
+                    except Exception as e:
+
+                        error_message = str(e)
+
+                        if "503" in error_message or "UNAVAILABLE" in error_message:
+
+                            if attempt < 2:
+                                time.sleep(2 ** (attempt + 1))
+                            else:
+                                answer = (
+                                    "Gemini is temporarily experiencing "
+                                    "high demand. Please try again shortly."
+                                )
+                        else:
+                            raise
+
+                st.caption(
+                    f"Gemini response time: "
+                    f"{time.time() - start_time:.2f} seconds"
+                )
+
+                st.markdown(answer)
+
+        st.session_state.chat_messages.append({
+            "role": "assistant",
+            "content": answer
+        })
 
     except Exception as e:
-        error_message = str(e)
 
-        if "503" in error_message or "UNAVAILABLE" in error_message:
-            if attempt < 2:
-                time.sleep(2 ** (attempt + 1))
-            else:
-                st.warning(
-                    "Gemini is temporarily experiencing high demand. "
-                    "Please try again in a minute."
-                )
-                st.stop()
-        else:
-            raise
+        st.error(
+            f"Gemini error: {type(e).__name__}: {e}"
+        )
+
