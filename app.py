@@ -714,10 +714,6 @@ if st.button(
 # Gemini AI Assistant
 # -----------------------------
 
-# -----------------------------
-# Gemini AI Assistant
-# -----------------------------
-
 st.divider()
 
 st.markdown("""
@@ -820,9 +816,11 @@ if user_question:
 
     try:
         from google import genai
+        from google.genai import types
 
         client = genai.Client(
-            api_key=st.secrets["GEMINI_API_KEY"]
+            api_key=st.secrets["GEMINI_API_KEY"],
+            http_options=types.HttpOptions(timeout=45000)
         )
 
         with st.chat_message("assistant"):
