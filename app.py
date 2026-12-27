@@ -821,7 +821,7 @@ if user_question:
         client = genai.Client(
             api_key=st.secrets["GEMINI_API_KEY"],
             http_options=types.HttpOptions(
-                timeout=90000,
+                timeout=120000,
                 retry_options=types.HttpRetryOptions(
                     attempts=3,
                     initial_delay=2,
