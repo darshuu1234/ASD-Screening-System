@@ -787,6 +787,7 @@ if user_question:
     with st.chat_message("user"):
         st.markdown(user_question)
 
+    
     try:
         from google import genai
 
@@ -794,34 +795,64 @@ if user_question:
             api_key=st.secrets["GEMINI_API_KEY"]
         )
 
+        ASD_SYSTEM_PROMPT = """
+        You are an ASD Information Assistant designed to provide
+        reliable educational information about Autism Spectrum Disorder.
+
+        Your responsibilities:
+        1. Explain ASD in simple, understandable language.
+        2. Explain common characteristics, communication differences,
+           sensory sensitivities and repetitive behaviours.
+        3. Provide general information about screening and professional
+           assessment.
+        4. Explain available support options and therapies.
+        5. Address common myths and misconceptions about autism.
+        6. Provide supportive and respectful guidance to individuals,
+           parents and caregivers.
+
+        Important rules:
+        - Never diagnose or claim that someone has autism.
+        - Never interpret an SVM prediction as a medical diagnosis.
+        - Never claim that a person does not have autism based on
+          a screening result.
+        - Avoid stereotypes and judgmental language.
+        - Recognise that autistic individuals have different experiences.
+        - Do not invent medical facts or statistics.
+        - Recommend consulting a qualified healthcare professional
+          for individual concerns.
+        - If unsure about something, clearly say so.
+
+        Response style:
+        - Use simple, friendly and clear language.
+        - Keep answers around 100-150 words.
+        - Use bullet points when useful.
+        - Be empathetic and non-judgmental.
+        """
+
         with st.chat_message("assistant"):
             with st.spinner("Thinking..."):
                 start_time = time.time()
+
                 response = client.models.generate_content(
                     model="gemini-3.8-flash",
                     config={
+                        "system_instruction": ASD_SYSTEM_PROMPT,
                         "temperature": 0.3,
                         "max_output_tokens": 1024,
-                         "thinking_config": {
+                        "thinking_config": {
                             "thinking_level": "low"
-                         },
+                        }
                     },
-                    contents=(
-                        "You are a supportive autism information assistant. "
-                        "Give concise, clear answers in about 100-150 words. "
-                        "Use simple language and short bullet points when useful. "
-                        "Never diagnose autism or interpret a screening score as a diagnosis. "
-                        "Explain that screening results require professional assessment. "
-                        "If unsure, say so.\n\n"
-                        f"User question: {user_question}"
-                    )
-                )
-                st.caption(
-                    f"Gemini response time: {time.time() - start_time:.2f} seconds"
+                    contents=user_question
                 )
 
                 answer = response.text or (
                     "Sorry, I couldn't generate a response. Please try again."
+                )
+
+                st.caption(
+                    f"Gemini response time: "
+                    f"{time.time() - start_time:.2f} seconds"
                 )
 
                 st.markdown(answer)
@@ -831,14 +862,7 @@ if user_question:
             "content": answer
         })
 
-    #except Exception as e:
-        #st.error(
-            #"The AI assistant couldn't respond. Check your Gemini "
-            #"connection and API usage limits, then try again."
-        #)
-        
     except Exception as e:
         st.error(
             f"Gemini error: {type(e).__name__}: {e}"
         )
-    
